@@ -57,28 +57,48 @@ after ingestion to expose accidental use of later data.
 
 Windows x64, Core i7-12700H, CPython 3.11.9. Seed 20261229, 128 trains,
 862 messages and 448 four-cell board reads. Counts cover 1,792 cells per
-trial. Timing columns give the median of three per-trial p95 values.
+trial.
 
-| Method | At cutoff | With witness | Final | Future | Gaps | Update µs | Board µs | State bytes |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| replay | 1792 | 1792 | 1125 | 0 | 0 | 0.3 | 155.1 | 74543 |
-| latest | 1125 | 690 | 1792 | 1102 | 0 | 1.5 | 21.1 | 135944 |
-| last1 | 946 | 946 | 813 | 0 | 846 | 1.3 | 16.2 | 135944 |
-| last2 | 1260 | 1260 | 923 | 0 | 532 | 1.5 | 15.8 | 147272 |
-| last4 | 1792 | 1792 | 1125 | 0 | 0 | 1.5 | 16.8 | 159316 |
-| all | 1792 | 1792 | 1125 | 0 | 0 | 1.1 | 18.1 | 159332 |
+| Method | At cutoff | Same report | Both absent | Final | Future | Matched future | Gaps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| replay | 1792 | 1748 | 44 | 1125 | 0 | 0 | 0 |
+| latest | 1125 | 690 | 0 | 1792 | 1102 | 435 | 0 |
+| last1 | 946 | 902 | 44 | 813 | 0 | 0 | 846 |
+| last2 | 1260 | 1216 | 44 | 923 | 0 | 0 | 532 |
+| last4 | 1792 | 1748 | 44 | 1125 | 0 | 0 | 0 |
+| all | 1792 | 1748 | 44 | 1125 | 0 | 0 | 0 |
 
 `at_cut` and `final` count platform agreement with the prefix and completed
 journal respectively. A genuine absence can match. A history gap always
-counts against agreement. `witness` also checks source, effective time,
-revision and first arrival for that cell. `future` counts predictions citing
-evidence received after the cutoff.
+counts against agreement.
 
-The latest-only evaluator cannot tell an accurate historical reconstruction
-from an accidentally correct platform using a later witness. Checking the
-witness and reporting gaps separately exposes that distinction. For this
-workload the deeper index reduced board-read latency at the cost of more
-resident state and slower updates than appending to a journal.
+- In the CSV, `witness` counts exact agreement on the state of a cell,
+  including cases where neither side has seen a report (`both_absent`).
+  **Same report** subtracts those cases. It requires the same platform,
+  source, effective time, revision and first arrival.
+- `future` counts answers citing a report received after the cutoff.
+  `matched_future` counts these directly when the platform also matches.
+  A stale report can give the right platform too, so subtracting witness
+  matches from platform matches would be ambiguous.
+
+The final index agrees with the historical board in 1,125 cells. Of these,
+690 cite the same report and 435 cite a later one. The replay gets all
+1,792 states right, including 44 where no report had arrived.
+
+The table below gives median per-trial p95 latency and median retained
+state size across three trials.
+
+| Method | Update µs | Board µs | State bytes |
+| --- | ---: | ---: | ---: |
+| replay | 0.2 | 105.8 | 74543 |
+| latest | 0.9 | 15.0 | 135944 |
+| last1 | 0.8 | 9.6 | 135944 |
+| last2 | 1.1 | 10.5 | 147272 |
+| last4 | 0.8 | 10.0 | 159316 |
+| all | 0.8 | 15.9 | 159332 |
+
+On this workload, keeping a full index reduced board-read latency at the
+cost of more resident state and slower updates than appending to a journal.
 
 ## Limits
 

@@ -3,7 +3,7 @@ import itertools
 import unittest
 
 from asof import GAP, WIDTH, Evidence, History, Replay, Report
-from benchmark import grade, trace
+from benchmark import grade, runs, trace
 
 
 def fill(store, events):
@@ -31,7 +31,16 @@ class TestCutoffs(unittest.TestCase):
         scores = grade(leaked[:1], [then], [now], [1])
         self.assertEqual(
             scores,
-            {"cells": 1, "at_cut": 0, "witness": 0, "final": 1, "future": 1, "gaps": 0},
+            {
+                "cells": 1,
+                "at_cut": 0,
+                "witness": 0,
+                "both_absent": 0,
+                "final": 1,
+                "future": 1,
+                "matched_future": 0,
+                "gaps": 0,
+            },
         )
 
     def test_correct_value_with_an_impossible_witness(self):
@@ -117,10 +126,53 @@ class TestCutoffs(unittest.TestCase):
         scores = grade([GAP, None], then, then, [1, 1])
         self.assertEqual(
             scores,
-            {"cells": 2, "at_cut": 1, "witness": 1, "final": 1, "future": 0, "gaps": 1},
+            {
+                "cells": 2,
+                "at_cut": 1,
+                "witness": 1,
+                "both_absent": 1,
+                "final": 1,
+                "future": 0,
+                "matched_future": 0,
+                "gaps": 1,
+            },
         )
         with self.assertRaises(ValueError):
             grade([GAP], then, then, [1, 1])
+
+    def test_older_and_future_reports_can_both_match_the_platform(self):
+        old = Evidence(2, 1, 480, 2, 2)
+        stale = old._replace(revision=1, arrival=1)
+        later = old._replace(revision=3, arrival=3)
+        different = later._replace(platform=4)
+        rows = [stale, later, different, None, old]
+        truth = [old, old, old, None, old]
+        scores = grade(rows, truth, truth, [2] * len(rows))
+        self.assertEqual(scores["at_cut"], 4)
+        self.assertEqual(scores["witness"], 2)
+        self.assertEqual(scores["both_absent"], 1)
+        self.assertEqual(scores["future"], 2)
+        self.assertEqual(scores["matched_future"], 1)
+
+    def test_trial_scores_cover_all_cells_and_methods(self):
+        results = list(runs(1, repeats=1))
+        self.assertEqual(len(results), 6)
+        by_name = {row["method"]: row for row in results}
+        self.assertEqual(
+            set(by_name), {"replay", "latest", "last1", "last2", "last4", "all"}
+        )
+        for name, row in by_name.items():
+            self.assertEqual(row["cells"], 2 * WIDTH * 7 * 2)
+            if name == "latest":
+                self.assertEqual(row["final"], row["cells"])
+                self.assertGreater(row["matched_future"], 0)
+                self.assertLess(row["matched_future"], row["future"])
+                self.assertEqual(row["both_absent"], 0)
+            else:
+                self.assertEqual(row["future"], 0)
+                self.assertEqual(row["matched_future"], 0)
+                self.assertEqual(row["witness"] + row["gaps"], row["cells"])
+                self.assertEqual(row["both_absent"], by_name["replay"]["both_absent"])
 
     def test_seeded_streams_and_depth_bound(self):
         for seed in (0, 73, 87, 10001):

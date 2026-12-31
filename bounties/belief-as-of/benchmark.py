@@ -58,15 +58,21 @@ def grade(rows, then, final, cutoffs):
         "cells": len(rows),
         "at_cut": 0,
         "witness": 0,
+        "both_absent": 0,
         "final": 0,
         "future": 0,
+        "matched_future": 0,
         "gaps": 0,
     }
     for got, old, now, end in zip(rows, then, final, cutoffs):
-        counts["at_cut"] += platform(got) == platform(old)
+        agrees = platform(got) == platform(old)
+        future = isinstance(got, Evidence) and got.arrival > end
+        counts["at_cut"] += agrees
         counts["witness"] += got == old
+        counts["both_absent"] += got is None and old is None
         counts["final"] += platform(got) == platform(now)
-        counts["future"] += isinstance(got, Evidence) and got.arrival > end
+        counts["future"] += future
+        counts["matched_future"] += agrees and future
         counts["gaps"] += got == GAP
     return counts
 
